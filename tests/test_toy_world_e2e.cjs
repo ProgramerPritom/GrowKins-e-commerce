@@ -7,7 +7,7 @@ function validatePhone(phone) {
 }
 
 function calculateOrderTotal(items, deliveryZone) {
-  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 120;
+  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 130;
   const subtotal = items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   const grandTotal = subtotal + deliveryCharge;
   return { subtotal, deliveryCharge, grandTotal };
@@ -46,9 +46,9 @@ const scenarioB = calculateOrderTotal([
   { productId: 'toy_2', price: 650, quantity: 1 }
 ], 'outside-dhaka');
 assert.strictEqual(scenarioB.subtotal, 2350); // (850*2) + 650
-assert.strictEqual(scenarioB.deliveryCharge, 120);
-assert.strictEqual(scenarioB.grandTotal, 2470);
-console.log('  ✅ Scenario B (Multi-item, Outside Dhaka): Subtotal=2350, Delivery=120, Total=2470');
+assert.strictEqual(scenarioB.deliveryCharge, 130);
+assert.strictEqual(scenarioB.grandTotal, 2480);
+console.log('  ✅ Scenario B (Multi-item, Outside Dhaka): Subtotal=2350, Delivery=130, Total=2480');
 
 // Test 3: Order Payload Integrity & Historical Price Snapshot
 console.log('\nTest 3: Order Snapshot & Historical Price Integrity...');

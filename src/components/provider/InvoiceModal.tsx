@@ -40,7 +40,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
   const deliveryFee =
     order.deliveryFee !== undefined && order.deliveryFee !== null
       ? Number(order.deliveryFee)
-      : (order.deliveryAddress?.deliveryZone === 'inside-dhaka' ? 70 : 120);
+      : (order.deliveryAddress?.deliveryZone === 'inside-dhaka' ? 70 : 130);
   const discount = Number(order.discount) || 0;
   const totalDue = Number(order.total) || (subtotal + deliveryFee - discount);
 

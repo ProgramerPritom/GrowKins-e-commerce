@@ -23,7 +23,7 @@ assert(trendingProducts.length >= 4, `Found ${trendingProducts.length} trending 
 console.log('\n2. Verifying Delivery Fee Calculation (Inside vs Outside Dhaka):');
 function calculateDeliveryFee(subtotal: number, deliveryZone: 'inside-dhaka' | 'outside-dhaka'): number {
   if (subtotal >= 2500) return 0; // Free shipping over 2500
-  return deliveryZone === 'inside-dhaka' ? 70 : 120;
+  return deliveryZone === 'inside-dhaka' ? 70 : 130;
 }
 
 // Case 1: Inside Dhaka, under 2500
@@ -32,7 +32,7 @@ assert(feeInside === 70, `Inside Dhaka fee is ৳70 (got ৳${feeInside})`);
 
 // Case 2: Outside Dhaka, under 2500
 const feeOutside = calculateDeliveryFee(1850, 'outside-dhaka');
-assert(feeOutside === 120, `Outside Dhaka fee is ৳120 (got ৳${feeOutside})`);
+assert(feeOutside === 130, `Outside Dhaka fee is ৳130 (got ৳${feeOutside})`);
 
 // Case 3: Free delivery above 2500
 const feeFree = calculateDeliveryFee(2950, 'outside-dhaka');
@@ -42,7 +42,7 @@ assert(feeFree === 0, `Orders over ৳2,500 have FREE delivery (got ৳${feeFree
 const totalInside = 1850 + feeInside;
 assert(totalInside === 1920, `Total with Inside Dhaka delivery is ৳1920 (got ৳${totalInside})`);
 const totalOutside = 1850 + feeOutside;
-assert(totalOutside === 1970, `Total with Outside Dhaka delivery is ৳1970 (got ৳${totalOutside})`);
+assert(totalOutside === 1980, `Total with Outside Dhaka delivery is ৳1980 (got ৳${totalOutside})`);
 
 // Test 3: Shop Page Pagination Logic (Item 4)
 console.log('\n3. Verifying Shop Page Pagination Logic:');

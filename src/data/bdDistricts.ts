@@ -1,5 +1,5 @@
 export const INSIDE_DHAKA_DELIVERY_FEE = 70;
-export const OUTSIDE_DHAKA_DELIVERY_FEE = 120;
+export const OUTSIDE_DHAKA_DELIVERY_FEE = 130;
 
 /**
  * Complete list of all 64 districts of Bangladesh in Bengali.

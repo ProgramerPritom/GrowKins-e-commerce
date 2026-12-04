@@ -168,7 +168,7 @@ export const GrowKinsToyWorldApp: React.FC = () => {
   }, []);
 
   // Delivery Charges (Configurable)
-  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 120;
+  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 130;
 
   // Selected items calculations
   const itemsList = useMemo(() => Object.values(selectedItems), [selectedItems]);
@@ -931,7 +931,7 @@ export const GrowKinsToyWorldApp: React.FC = () => {
                         <p className="text-xs text-gray-500">সারা বাংলাদেশ (২-৪ দিন)</p>
                       </div>
                     </div>
-                    <span className="font-black text-base text-[#2D6A4F]">৳১২০</span>
+                    <span className="font-black text-base text-[#2D6A4F]">৳১৩০</span>
                   </div>
                 </div>
 
