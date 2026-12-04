@@ -37,7 +37,10 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({ order, onClose }) =>
 
   const items = Array.isArray(order.items) ? order.items : [];
   const subtotal = Number(order.subtotal) || items.reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0);
-  const deliveryFee = Number(order.deliveryFee) || (order.deliveryAddress?.deliveryZone === 'inside-dhaka' ? 70 : 130);
+  const deliveryFee =
+    order.deliveryFee !== undefined && order.deliveryFee !== null
+      ? Number(order.deliveryFee)
+      : (order.deliveryAddress?.deliveryZone === 'inside-dhaka' ? 70 : 120);
   const discount = Number(order.discount) || 0;
   const totalDue = Number(order.total) || (subtotal + deliveryFee - discount);
 

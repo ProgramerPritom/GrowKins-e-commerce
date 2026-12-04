@@ -168,7 +168,7 @@ export const GrowKinsToyWorldApp: React.FC = () => {
   }, []);
 
   // Delivery Charges (Configurable)
-  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 130;
+  const deliveryCharge = deliveryZone === 'inside-dhaka' ? 70 : 120;
 
   // Selected items calculations
   const itemsList = useMemo(() => Object.values(selectedItems), [selectedItems]);
@@ -931,7 +931,7 @@ export const GrowKinsToyWorldApp: React.FC = () => {
                         <p className="text-xs text-gray-500">সারা বাংলাদেশ (২-৪ দিন)</p>
                       </div>
                     </div>
-                    <span className="font-black text-base text-[#2D6A4F]">৳১৩০</span>
+                    <span className="font-black text-base text-[#2D6A4F]">৳১২০</span>
                   </div>
                 </div>
 
@@ -954,13 +954,13 @@ export const GrowKinsToyWorldApp: React.FC = () => {
                     <label className="block text-xs font-bold text-gray-700 mb-1.5">
                       পূর্ণাঙ্গ ঠিকানা (বাসা নং, রোড, থানা) <span className="text-rose-500">*</span>
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
                       required
                       value={streetAddress}
                       onChange={(e) => setStreetAddress(e.target.value)}
                       placeholder="যেমন: বাড়ি ১২, রোড ৪, ব্লক সি, বনশ্রী, ঢাকা"
-                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-none focus:border-[#E76F51] bg-gray-50/50"
+                      className="w-full px-4 py-3 rounded-2xl border border-gray-200 text-sm focus:outline-none focus:border-[#E76F51] bg-gray-50/50 resize-y min-h-[52px]"
                     />
                   </div>
                 </div>

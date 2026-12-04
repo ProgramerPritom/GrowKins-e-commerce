@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { X, UserPlus, Phone, MapPin, Globe, ShoppingBag, Plus, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { AdminOrder, OrderItemSnapshot } from '../../types/admin/order';
+import {
+  getDeliveryFeeForZone,
+  getDeliveryZoneForDistrict,
+  INSIDE_DHAKA_DELIVERY_FEE,
+  OUTSIDE_DHAKA_DELIVERY_FEE
+} from '../../data/bdDistricts';
+import { DistrictSelector } from './DistrictSelector';
 
 interface AddCustomerModalProps {
   products: any[];
@@ -30,10 +37,6 @@ interface AddCustomerModalProps {
   ) => Promise<void>;
 }
 
-const POPULAR_DISTRICTS = [
-  'ঢাকা', 'চট্টগ্রাম', 'সিলেট', 'রাজশাহী', 'খুলনা', 'বরিশাল', 'রংপুর', 'ময়মনসিংহ', 'গাজীপুর', 'নারায়ণগঞ্জ', 'কুমিল্লা', 'বগুড়া'
-];
-
 export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
   products,
   mode = 'customer',
@@ -47,7 +50,11 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
   const [name, setName] = useState<string>(existingCustomer?.name || '');
   const [phone, setPhone] = useState<string>(existingCustomer?.phone || '');
   const [streetAddress, setStreetAddress] = useState<string>(existingCustomer?.streetAddress || '');
-  const [district, setDistrict] = useState<string>(existingCustomer?.district || 'ঢাকা');
+  const initialDistrict = existingCustomer?.district || 'ঢাকা';
+  const [district, setDistrict] = useState<string>(initialDistrict);
+  const [deliveryZone, setDeliveryZone] = useState<'inside-dhaka' | 'outside-dhaka'>(() =>
+    getDeliveryZoneForDistrict(initialDistrict)
+  );
   const [facebookUrl, setFacebookUrl] = useState<string>(existingCustomer?.facebookUrl || '');
   const [notes, setNotes] = useState<string>(existingCustomer?.notes || '');
   const [tag, setTag] = useState<'new' | 'repeat' | 'vip'>(isRepeatOrderMode ? 'repeat' : 'new');
@@ -68,7 +75,9 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
   const [customItemPrice, setCustomItemPrice] = useState<number>(0);
 
   // Delivery & financials
-  const [deliveryFee, setDeliveryFee] = useState<number>(district === 'ঢাকা' ? 70 : 130);
+  const [deliveryFee, setDeliveryFee] = useState<number>(() =>
+    getDeliveryFeeForZone(getDeliveryZoneForDistrict(initialDistrict))
+  );
   const [discount, setDiscount] = useState<number>(0);
   const [syncGoogleSheets, setSyncGoogleSheets] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -200,7 +209,7 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
         deliveryAddress: {
           fullName: name.trim(),
           phone: cleanPhone,
-          deliveryZone: district === 'ঢাকা' ? 'inside-dhaka' : 'outside-dhaka',
+          deliveryZone,
           district: district.trim() || 'ঢাকা',
           thanaArea: district.trim() || 'ঢাকা',
           streetAddress: streetAddress.trim() || 'অফিস / শোরুম / ফেসবুক অর্ডার'
@@ -342,49 +351,49 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
               </div>
             </div>
 
+            <div>
+              <label className="block font-bold text-gray-700 mb-1">
+                <MapPin className="w-3 h-3 inline mr-1 text-gray-400" />
+                ঠিকানা (বাসা / রোড / এলাকা)
+              </label>
+              <textarea
+                rows={2}
+                value={streetAddress}
+                onChange={(e) => setStreetAddress(e.target.value)}
+                placeholder="যেমন: বাড়ি ১২, রোড ৫, সেক্টর ৭, উত্তরা"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 bg-white shadow-2xs font-medium resize-y min-h-[68px]"
+              />
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-gray-700 mb-1">
-                  <MapPin className="w-3 h-3 inline mr-1 text-gray-400" />
-                  ঠিকানা (বাসা / রোড / এলাকা)
-                </label>
-                <input
-                  type="text"
-                  value={streetAddress}
-                  onChange={(e) => setStreetAddress(e.target.value)}
-                  placeholder="যেমন: বাড়ি ১২, রোড ৫, সেক্টর ৭, উত্তরা"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 bg-white shadow-2xs font-medium"
+                <label className="block font-bold text-gray-700 mb-1">জেলা</label>
+                <DistrictSelector
+                  value={district}
+                  onChange={(newDist) => {
+                    setDistrict(newDist);
+                    const nextZone = getDeliveryZoneForDistrict(newDist);
+                    setDeliveryZone(nextZone);
+                    setDeliveryFee(getDeliveryFeeForZone(nextZone));
+                  }}
+                  accentColor="emerald"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-gray-700 mb-1">জেলা</label>
-                <div className="flex gap-2">
-                  <select
-                    value={POPULAR_DISTRICTS.includes(district) ? district : 'custom'}
-                    onChange={(e) => {
-                      if (e.target.value !== 'custom') {
-                        setDistrict(e.target.value);
-                        setDeliveryFee(e.target.value === 'ঢাকা' ? 70 : 130);
-                      }
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-emerald-500 font-medium"
-                  >
-                    {POPULAR_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>{d}</option>
-                    ))}
-                    <option value="custom">অন্যান্য জেলা...</option>
-                  </select>
-                  {!POPULAR_DISTRICTS.includes(district) && (
-                    <input
-                      type="text"
-                      value={district}
-                      onChange={(e) => setDistrict(e.target.value)}
-                      placeholder="জেলার নাম লিখুন"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-emerald-500 font-medium"
-                    />
-                  )}
-                </div>
+                <label className="block font-bold text-gray-700 mb-1">ডেলিভারি জোন</label>
+                <select
+                  value={deliveryZone}
+                  onChange={(e) => {
+                    const nextZone = e.target.value as 'inside-dhaka' | 'outside-dhaka';
+                    setDeliveryZone(nextZone);
+                    setDeliveryFee(getDeliveryFeeForZone(nextZone));
+                  }}
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-white focus:outline-none focus:border-emerald-500 font-semibold cursor-pointer"
+                >
+                  <option value="inside-dhaka">ঢাকার ভিতরে (৳{INSIDE_DHAKA_DELIVERY_FEE})</option>
+                  <option value="outside-dhaka">ঢাকার বাইরে (৳{OUTSIDE_DHAKA_DELIVERY_FEE})</option>
+                </select>
               </div>
             </div>
 
@@ -601,7 +610,13 @@ export const AddCustomerModal: React.FC<AddCustomerModalProps> = ({
               </div>
               <div className="flex items-center justify-between text-gray-600">
                 <span className="flex items-center gap-1">
-                  <span>ডেলিভারি চার্জ ({district === 'ঢাকা' ? 'ঢাকার ভেতরে ৳৭০' : 'ঢাকার বাইরে ৳১৩০'}):</span>
+                  <span>
+                    ডেলিভারি চার্জ (
+                    {deliveryZone === 'inside-dhaka'
+                      ? `ঢাকার ভেতরে ৳${INSIDE_DHAKA_DELIVERY_FEE}`
+                      : `ঢাকার বাইরে ৳${OUTSIDE_DHAKA_DELIVERY_FEE}`}
+                    ):
+                  </span>
                 </span>
                 <div className="flex items-center gap-1">
                   <span>৳</span>

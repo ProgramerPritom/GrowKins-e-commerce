@@ -170,7 +170,7 @@ export const ProviderApp: React.FC = () => {
 
   // Delivery Settings State
   const [insideDhakaFee, setInsideDhakaFee] = useState<number>(70);
-  const [outsideDhakaFee, setOutsideDhakaFee] = useState<number>(130);
+  const [outsideDhakaFee, setOutsideDhakaFee] = useState<number>(120);
 
   // Quick Notification Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1874,7 +1874,7 @@ export const ProviderApp: React.FC = () => {
                               image: it.image || 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=300'
                             })),
                             subtotal: cust.totalSpent,
-                            deliveryFee: cust.district === 'ঢাকা' ? 70 : 130,
+                            deliveryFee: cust.district === 'ঢাকা' ? 70 : 120,
                             total: cust.totalSpent,
                             currency: 'BDT',
                             paymentMethod: 'Cash on Delivery',

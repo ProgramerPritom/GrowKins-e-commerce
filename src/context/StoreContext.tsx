@@ -459,9 +459,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const subtotal = cartItems.reduce((sum, item) => sum + (item.variant?.price || item.product.price) * item.quantity, 0);
   
-  // Delivery Fee & Threshold from MockDatabase settings with safe fallback (70/130, 2500)
+  // Delivery Fee & Threshold from MockDatabase settings with safe fallback (70/120, 2500)
   let freeShippingThreshold = 2500;
-  let baseDeliveryFee = deliveryDetails.deliveryZone === 'inside-dhaka' ? 70 : 130;
+  let baseDeliveryFee = deliveryDetails.deliveryZone === 'inside-dhaka' ? 70 : 120;
   try {
     const ds = MockDatabase.getDeliverySettings();
     if (ds && ds.zones) {

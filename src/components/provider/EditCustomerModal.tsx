@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { X, Save, RefreshCw, User, Globe, ShoppingBag, Plus, Trash2 } from 'lucide-react';
 import type { AdminOrder } from '../../types/admin';
+import {
+  getDeliveryFeeForZone,
+  getDeliveryZoneForDistrict,
+  INSIDE_DHAKA_DELIVERY_FEE,
+  OUTSIDE_DHAKA_DELIVERY_FEE
+} from '../../data/bdDistricts';
+import { DistrictSelector } from './DistrictSelector';
 
 interface EditCustomerModalProps {
   customer: {
@@ -39,7 +46,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   const [name, setName] = useState<string>(customer.name || '');
   const [phone] = useState<string>(customer.phone || '');
   const [streetAddress, setStreetAddress] = useState<string>(customer.streetAddress || '');
-  const [district, setDistrict] = useState<string>(customer.district || 'ঢাকা');
+  const initialDistrict = customer.district || 'ঢাকা';
+  const [district, setDistrict] = useState<string>(initialDistrict);
   const [facebookUrl, setFacebookUrl] = useState<string>(customer.facebookUrl || '');
   const [notes, setNotes] = useState<string>(customer.notes || '');
   const [tag, setTag] = useState<'new' | 'repeat' | 'vip'>(customer.tag || 'new');
@@ -51,6 +59,13 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
   });
 
   const activeOrder = customerOrders.find(o => o.id === selectedOrderId) || customerOrders[0] || null;
+  const [deliveryZone, setDeliveryZone] = useState<'inside-dhaka' | 'outside-dhaka'>(() =>
+    activeOrder?.deliveryAddress?.deliveryZone === 'outside-dhaka'
+      ? 'outside-dhaka'
+      : activeOrder?.deliveryAddress?.deliveryZone === 'inside-dhaka'
+      ? 'inside-dhaka'
+      : getDeliveryZoneForDistrict(initialDistrict)
+  );
 
   // Items State for the currently selected order
   const [orderItems, setOrderItems] = useState<{
@@ -82,7 +97,9 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
 
   // Delivery & financials for active order
   const [deliveryFee, setDeliveryFee] = useState<number>(() => {
-    return activeOrder?.deliveryFee !== undefined ? Number(activeOrder.deliveryFee) : (district === 'ঢাকা' ? 70 : 130);
+    return activeOrder?.deliveryFee !== undefined
+      ? Number(activeOrder.deliveryFee)
+      : getDeliveryFeeForZone(deliveryZone);
   });
   const [discount, setDiscount] = useState<number>(() => {
     return Number(activeOrder?.discount) || 0;
@@ -103,7 +120,16 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
         quantity: Number(it.quantity) || 1,
         image: it.image || ''
       })));
-      setDeliveryFee(target.deliveryFee !== undefined ? Number(target.deliveryFee) : 70);
+      const targetZone =
+        target.deliveryAddress?.deliveryZone === 'outside-dhaka'
+          ? 'outside-dhaka'
+          : target.deliveryAddress?.deliveryZone === 'inside-dhaka'
+          ? 'inside-dhaka'
+          : getDeliveryZoneForDistrict(target.deliveryAddress?.district || district);
+      setDeliveryZone(targetZone);
+      setDeliveryFee(
+        target.deliveryFee !== undefined ? Number(target.deliveryFee) : getDeliveryFeeForZone(targetZone)
+      );
       setDiscount(Number(target.discount) || 0);
     }
   };
@@ -216,7 +242,8 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
             fullName: name.trim(),
             phone,
             streetAddress: streetAddress.trim(),
-            district: district.trim()
+            district: district.trim(),
+            deliveryZone
           },
           items: sanitizedItems as any,
           subtotal: itemsSubtotal,
@@ -297,30 +324,52 @@ export const EditCustomerModal: React.FC<EditCustomerModalProps> = ({
               </div>
             </div>
 
+            <div>
+              <label className="block text-xs font-bold text-gray-700 mb-1">
+                ডেলিভারি ঠিকানা (বাসা / রোড / এলাকা)
+              </label>
+              <textarea
+                rows={2}
+                value={streetAddress}
+                onChange={(e) => setStreetAddress(e.target.value)}
+                placeholder="বাসা / রোড / এলাকা / থানার নাম লিখুন..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51] bg-white resize-y min-h-[68px]"
+              />
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  ডেলিভারি ঠিকানা
+                  জেলা
                 </label>
-                <input
-                  type="text"
-                  value={streetAddress}
-                  onChange={(e) => setStreetAddress(e.target.value)}
-                  placeholder="বাসা / রোড / এলাকা"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51] bg-white"
+                <DistrictSelector
+                  value={district}
+                  onChange={(newDist) => {
+                    setDistrict(newDist);
+                    const nextZone = getDeliveryZoneForDistrict(newDist);
+                    setDeliveryZone(nextZone);
+                    setDeliveryFee(getDeliveryFeeForZone(nextZone));
+                  }}
+                  accentColor="orange"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-gray-700 mb-1">
-                  জেলা
+                  ডেলিভারি জোন
                 </label>
-                <input
-                  type="text"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51] bg-white"
-                />
+                <select
+                  value={deliveryZone}
+                  onChange={(e) => {
+                    const zone = e.target.value as 'inside-dhaka' | 'outside-dhaka';
+                    setDeliveryZone(zone);
+                    setDeliveryFee(getDeliveryFeeForZone(zone));
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-bold focus:outline-none focus:border-[#E76F51] bg-white cursor-pointer"
+                >
+                  <option value="inside-dhaka">ঢাকার ভিতরে (৳{INSIDE_DHAKA_DELIVERY_FEE})</option>
+                  <option value="outside-dhaka">ঢাকার বাইরে (৳{OUTSIDE_DHAKA_DELIVERY_FEE})</option>
+                </select>
               </div>
             </div>
 

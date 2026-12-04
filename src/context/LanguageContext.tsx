@@ -209,7 +209,7 @@ const translationsData: Record<Language, Translations> = {
       total: 'Total Cash Payable',
       proceedToCheckout: 'Proceed to Cash on Delivery',
       insideDhaka: 'Inside Dhaka (৳70)',
-      outsideDhaka: 'Outside Dhaka (৳130)'
+      outsideDhaka: 'Outside Dhaka (৳120)'
     },
     checkout: {
       headerNotice: '100% Cash on Delivery Across Bangladesh',
@@ -219,7 +219,7 @@ const translationsData: Record<Language, Translations> = {
       codNoticeDesc: 'No advance payment needed. Inspect your parcel at your doorstep before handing cash to the courier rider.',
       zoneTitle: 'Select Delivery Zone',
       insideDhakaOption: 'Inside Dhaka City (৳70 · 24–48h)',
-      outsideDhakaOption: 'Outside Dhaka / All BD (৳130 · 2–4 days)',
+      outsideDhakaOption: 'Outside Dhaka / All BD (৳120 · 2–4 days)',
       recipientTitle: 'Recipient Information',
       fullName: 'Your Full Name *',
       fullNamePlaceholder: 'e.g. Nusrat Jahan or Tanvir Ahmed',
@@ -333,7 +333,7 @@ const translationsData: Record<Language, Translations> = {
       total: 'মোট নগদ প্রদেয়',
       proceedToCheckout: 'ক্যাশ অন ডেলিভারিতে অর্ডার করুন',
       insideDhaka: 'ঢাকার ভেতরে (৳৭০)',
-      outsideDhaka: 'ঢাকার বাইরে (৳১৩০)'
+      outsideDhaka: 'ঢাকার বাইরে (৳১২০)'
     },
     checkout: {
       headerNotice: 'সারা বাংলাদেশে ১০০% ক্যাশ অন ডেলিভারি',
@@ -343,7 +343,7 @@ const translationsData: Record<Language, Translations> = {
       codNoticeDesc: 'কোনো অগ্রিম পেমেন্টের প্রয়োজন নেই। পার্সেল ডেলিভারিম্যানের সামনে দেখে তারপর ক্যাশ পরিশোধ করুন।',
       zoneTitle: 'ডেলিভারি এলাকা নির্বাচন করুন',
       insideDhakaOption: 'ঢাকা সিটির ভেতরে (৳৭০ · ২৪–৪৮ ঘণ্টা)',
-      outsideDhakaOption: 'ঢাকার বাইরে / পুরো বাংলাদেশ (৳১৩০ · ২–৪ দিন)',
+      outsideDhakaOption: 'ঢাকার বাইরে / পুরো বাংলাদেশ (৳১২০ · ২–৪ দিন)',
       recipientTitle: 'গ্রাহকের তথ্য',
       fullName: 'আপনার সম্পূর্ণ নাম *',
       fullNamePlaceholder: 'যেমন: নুসরাত জাহান অথবা তানভীর আহমেদ',

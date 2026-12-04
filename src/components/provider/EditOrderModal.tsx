@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { X, Save, RefreshCw, User, Phone, MapPin, ShoppingBag, Plus, Trash2 } from 'lucide-react';
 import type { AdminOrder, OrderStatus } from '../../types/admin';
+import {
+  getDeliveryFeeForZone,
+  getDeliveryZoneForDistrict,
+  INSIDE_DHAKA_DELIVERY_FEE,
+  OUTSIDE_DHAKA_DELIVERY_FEE
+} from '../../data/bdDistricts';
+import { DistrictSelector } from './DistrictSelector';
 
 interface OrderItemEdit {
   id?: string;
@@ -33,12 +40,15 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
   const [streetAddress, setStreetAddress] = useState<string>(
     order.deliveryAddress?.streetAddress || ''
   );
-  const [district, setDistrict] = useState<string>(
-    order.deliveryAddress?.district || 'ঢাকা'
-  );
-  const [deliveryZone, setDeliveryZone] = useState<'inside-dhaka' | 'outside-dhaka'>(
-    order.deliveryAddress?.deliveryZone === 'outside-dhaka' ? 'outside-dhaka' : 'inside-dhaka'
-  );
+  const initialDistrict = order.deliveryAddress?.district || 'ঢাকা';
+  const [district, setDistrict] = useState<string>(initialDistrict);
+  const initialZone: 'inside-dhaka' | 'outside-dhaka' =
+    order.deliveryAddress?.deliveryZone === 'outside-dhaka'
+      ? 'outside-dhaka'
+      : order.deliveryAddress?.deliveryZone === 'inside-dhaka'
+      ? 'inside-dhaka'
+      : getDeliveryZoneForDistrict(initialDistrict);
+  const [deliveryZone, setDeliveryZone] = useState<'inside-dhaka' | 'outside-dhaka'>(initialZone);
 
   // Items State (supports customizing name, price, quantity)
   const [items, setItems] = useState<OrderItemEdit[]>(() => {
@@ -72,7 +82,7 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
 
   // Financials
   const [deliveryFee, setDeliveryFee] = useState<number>(
-    order.deliveryFee !== undefined ? Number(order.deliveryFee) : (deliveryZone === 'inside-dhaka' ? 70 : 130)
+    order.deliveryFee !== undefined ? Number(order.deliveryFee) : getDeliveryFeeForZone(initialZone)
   );
   const [discount, setDiscount] = useState<number>(Number(order.discount) || 0);
   const [status, setStatus] = useState<OrderStatus>(order.status || 'pending');
@@ -263,13 +273,14 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
                 ডেলিভারি ঠিকানা (বাসা/রোড/এলাকা)
               </label>
               <div className="relative">
-                <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
+                <MapPin className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+                <textarea
+                  rows={2}
                   required
                   value={streetAddress}
                   onChange={(e) => setStreetAddress(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51]"
+                  placeholder="বাসা / রোড / এলাকা / থানার নাম লিখুন..."
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51] resize-y min-h-[68px]"
                 />
               </div>
             </div>
@@ -279,12 +290,16 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
                 <label className="block text-xs font-bold text-gray-700 mb-1">
                   জেলা
                 </label>
-                <input
-                  type="text"
-                  required
+                <DistrictSelector
                   value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-semibold focus:outline-none focus:border-[#E76F51]"
+                  onChange={(newDist) => {
+                    setDistrict(newDist);
+                    const nextZone = getDeliveryZoneForDistrict(newDist);
+                    setDeliveryZone(nextZone);
+                    setDeliveryFee(getDeliveryFeeForZone(nextZone));
+                  }}
+                  required
+                  accentColor="orange"
                 />
               </div>
 
@@ -297,12 +312,12 @@ export const EditOrderModal: React.FC<EditOrderModalProps> = ({
                   onChange={(e) => {
                     const zone = e.target.value as 'inside-dhaka' | 'outside-dhaka';
                     setDeliveryZone(zone);
-                    setDeliveryFee(zone === 'inside-dhaka' ? 70 : 130);
+                    setDeliveryFee(getDeliveryFeeForZone(zone));
                   }}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-xs font-bold focus:outline-none focus:border-[#E76F51] bg-white cursor-pointer"
                 >
-                  <option value="inside-dhaka">ঢাকার ভিতরে (৳৭০)</option>
-                  <option value="outside-dhaka">ঢাকার বাইরে (৳১৩০)</option>
+                  <option value="inside-dhaka">ঢাকার ভিতরে (৳{INSIDE_DHAKA_DELIVERY_FEE})</option>
+                  <option value="outside-dhaka">ঢাকার বাইরে (৳{OUTSIDE_DHAKA_DELIVERY_FEE})</option>
                 </select>
               </div>
             </div>
