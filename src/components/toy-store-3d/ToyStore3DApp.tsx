@@ -1,53 +1,37 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  ShoppingBag, Volume2, VolumeX, ArrowLeft, 
-  ChevronUp, ChevronDown, Compass, RefreshCw, CheckCircle2, Users,
-  Play, Pause 
+import {
+  ShoppingBag, Volume2, VolumeX, ArrowLeft,
+  RefreshCw, CheckCircle2, Play
 } from 'lucide-react';
 import { productService } from '../../services';
 import { apiClient } from '../../lib/api/client';
 import { PRODUCTS } from '../../data/products';
 import { Store3DCanvas } from './Store3DCanvas';
-import { FamilyWalkthroughOverlay } from './FamilyWalkthroughOverlay';
 import { StoreCheckoutDrawer, type CartItem } from './StoreCheckoutDrawer';
 import { ExitWalkoutAnimation } from './ExitWalkoutAnimation';
 import { ToyProductDetailModal } from '../toy-world/ToyProductDetailModal';
 import { getBengaliProductDetails } from '../toy-world/bengaliToyData';
+import {
+  PLAYZONES,
+  assignProductsToPlayzones,
+  type PlayzoneProduct,
+} from './playzoneZones';
 
 export const ToyStore3DApp: React.FC = () => {
-  // Catalog State
+  // Catalog State (Unchanged live Google Sheets loading logic)
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // Walkthrough State (0.0 to 1.0 along the shop aisle)
-  const [walkProgress, setWalkProgress] = useState<number>(0.05);
-  const [isWalking, setIsWalking] = useState<boolean>(false);
-  const [isAutoWalking, setIsAutoWalking] = useState<boolean>(false);
-  const walkTimeoutRef = useRef<any>(null);
-
-  // Auto-tour walker (smoothly strolls through store, pause on interaction)
-  useEffect(() => {
-    if (!isAutoWalking) return;
-    const interval = setInterval(() => {
-      setWalkProgress((prev) => {
-        if (prev >= 0.98) {
-          setIsAutoWalking(false);
-          return 0.98;
-        }
-        setIsWalking(true);
-        return Math.min(0.98, prev + 0.006);
-      });
-    }, 80);
-    return () => clearInterval(interval);
-  }, [isAutoWalking]);
+  // Showroom View State
+  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [focusedZone, setFocusedZone] = useState<number>(-1);
+  const [selectedItem, setSelectedItem] = useState<PlayzoneProduct | null>(null);
 
   // Cart & Modal State
   const [cart, setCart] = useState<Record<string, CartItem>>({});
   const [isCartOpen, setIsCartOpen] = useState<boolean>(false);
   const [selectedProductForModal, setSelectedProductForModal] = useState<any | null>(null);
-  const [hoveredProduct, setHoveredProduct] = useState<any | null>(null);
-  const [showFamily, setShowFamily] = useState<boolean>(true);
 
   // Post-Checkout Exit Animation State
   const [confirmedOrder, setConfirmedOrder] = useState<any | null>(null);
@@ -55,7 +39,7 @@ export const ToyStore3DApp: React.FC = () => {
   // Audio Ambiance Synthesizer State (Gentle toy store music box)
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const soundTimerRef = useRef<any>(null);
+  const soundTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Toast Notification
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -64,34 +48,13 @@ export const ToyStore3DApp: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  // Change walk progress smoothly
-  const handleWalkChange = useCallback((newVal: number) => {
-    const clamped = Math.max(0, Math.min(1, newVal));
-    setWalkProgress(clamped);
-    setIsWalking(true);
-    if (walkTimeoutRef.current) clearTimeout(walkTimeoutRef.current);
-    walkTimeoutRef.current = setTimeout(() => {
-      setIsWalking(false);
-    }, 600);
-  }, []);
-
-  // Step Forward / Backward button handlers
-  const stepForward = () => handleWalkChange(walkProgress + 0.12);
-  const stepBackward = () => handleWalkChange(walkProgress - 0.12);
-
-  // Keyboard navigation support (Arrow Up / Down, W / S)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (selectedProductForModal || isCartOpen || confirmedOrder) return;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
-        handleWalkChange(walkProgress + 0.05);
-      } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
-        handleWalkChange(walkProgress - 0.05);
-      }
+    document.title = 'GrowKins Playzone — ইন্টারেক্টিভ ৩ডি খেলনার শোরুম';
+    return () => {
+      if (soundTimerRef.current) clearInterval(soundTimerRef.current);
+      if (audioCtxRef.current) audioCtxRef.current.close().catch(() => {});
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [walkProgress, selectedProductForModal, isCartOpen, confirmedOrder, handleWalkChange]);
+  }, []);
 
   // Fetch Live Google Sheets Products (Matching /growkins-toy-world)
   useEffect(() => {
@@ -101,15 +64,23 @@ export const ToyStore3DApp: React.FC = () => {
       try {
         const [res, settingsRes] = await Promise.allSettled([
           productService.list({ limit: 100, status: 'active' }),
-          apiClient.get<any>('/settings/landing_products')
+          apiClient.get<any>('/settings/landing_products'),
         ]);
 
-        const allCatalog = (res.status === 'fulfilled' && res.value && Array.isArray(res.value.data) && res.value.data.length > 0)
-          ? res.value.data
-          : PRODUCTS;
+        const allCatalog =
+          res.status === 'fulfilled' &&
+          res.value &&
+          Array.isArray(res.value.data) &&
+          res.value.data.length > 0
+            ? res.value.data
+            : PRODUCTS;
 
         let serverActiveIds: string[] | null = null;
-        if (settingsRes.status === 'fulfilled' && settingsRes.value?.data?.activeIds && Array.isArray(settingsRes.value.data.activeIds)) {
+        if (
+          settingsRes.status === 'fulfilled' &&
+          settingsRes.value?.data?.activeIds &&
+          Array.isArray(settingsRes.value.data.activeIds)
+        ) {
           serverActiveIds = settingsRes.value.data.activeIds;
         }
 
@@ -117,12 +88,14 @@ export const ToyStore3DApp: React.FC = () => {
         try {
           const saved = localStorage.getItem('gk_active_toy_world_ids');
           if (saved) localActiveIds = JSON.parse(saved);
-        } catch (e) {}
+        } catch {
+          // ignore invalid local cache
+        }
 
         const activeIds = serverActiveIds || localActiveIds;
         let visibleProducts: any[];
         if (activeIds && Array.isArray(activeIds) && activeIds.length > 0) {
-          visibleProducts = allCatalog.filter(p => activeIds.includes(p.id));
+          visibleProducts = allCatalog.filter((p) => activeIds.includes(p.id));
           if (visibleProducts.length === 0) visibleProducts = allCatalog;
         } else {
           visibleProducts = allCatalog;
@@ -140,10 +113,18 @@ export const ToyStore3DApp: React.FC = () => {
     }
 
     loadCatalog();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  // Web Audio Toy Store Melody Synthesizer (Zero asset download, warm music-box chime)
+  // Distribute all active products across the 4 showroom display zones
+  const playzoneItems = useMemo(
+    () => assignProductsToPlayzones(products),
+    [products]
+  );
+
+  // Web Audio Toy Store Melody Synthesizer
   const toggleSound = () => {
     if (!soundEnabled) {
       try {
@@ -151,7 +132,6 @@ export const ToyStore3DApp: React.FC = () => {
         const ctx = new AudioCtx();
         audioCtxRef.current = ctx;
 
-        // Cute lullaby arpeggio notes (Frequencies: C5, E5, G5, A5, C6)
         const notes = [523.25, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25];
         let noteIdx = 0;
 
@@ -159,25 +139,19 @@ export const ToyStore3DApp: React.FC = () => {
           if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') return;
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-
           osc.type = 'sine';
           osc.frequency.setValueAtTime(notes[noteIdx % notes.length], ctx.currentTime);
           noteIdx++;
-
-          // Soft bell attack and warm decay
           gain.gain.setValueAtTime(0.001, ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.06, ctx.currentTime + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.055, ctx.currentTime + 0.05);
           gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.2);
-
           osc.connect(gain);
           gain.connect(ctx.destination);
-
           osc.start(ctx.currentTime);
           osc.stop(ctx.currentTime + 1.25);
         };
 
-        const interval = setInterval(playChime, 800);
-        soundTimerRef.current = interval;
+        soundTimerRef.current = setInterval(playChime, 800);
         setSoundEnabled(true);
         showToast('🎵 মৃদু সঙ্গীত চালু হয়েছে');
       } catch (err) {
@@ -194,17 +168,20 @@ export const ToyStore3DApp: React.FC = () => {
     }
   };
 
-  // Cart operations
+  // Cart operations (Unchanged logic)
   const handleAddToCart = (product: any, qty: number = 1) => {
     const bData = getBengaliProductDetails(product);
     const pId = product.id;
-    const price = Number(product.price) || 750;
-    const originalPrice = Number(product.originalPrice || product.compareAtPrice) || Math.round(price * 1.35);
-    const image = product.featuredImage || product.images?.main || (Array.isArray(product.images) ? product.images[0]?.url : '/items/busy-cube.jfif');
+    const price = Number(product.price) || 0;
+    const originalPrice =
+      Number(product.originalPrice || product.compareAtPrice) || Math.round(price * 1.35);
+    const image =
+      product.featuredImage ||
+      product.images?.main ||
+      (Array.isArray(product.images) ? product.images[0]?.url : '/items/busy-cube.jfif');
 
     setCart((prev) => {
       const existing = prev[pId];
-      const newQty = existing ? existing.quantity + qty : qty;
       return {
         ...prev,
         [pId]: {
@@ -213,12 +190,12 @@ export const ToyStore3DApp: React.FC = () => {
           price,
           originalPrice,
           image,
-          quantity: newQty,
+          quantity: existing ? existing.quantity + qty : qty,
         },
       };
     });
 
-    showToast(`🛒 "${bData.bName || product.name}" বাস্কেটে যোগ করা হয়েছে!`);
+    showToast(`"${bData.bName || product.name}" ঝুড়িতে যোগ করা হয়েছে!`);
   };
 
   const handleUpdateQuantity = (productId: string, delta: number) => {
@@ -231,10 +208,7 @@ export const ToyStore3DApp: React.FC = () => {
         delete next[productId];
         return next;
       }
-      return {
-        ...prev,
-        [productId]: { ...existing, quantity: nextQty },
-      };
+      return { ...prev, [productId]: { ...existing, quantity: nextQty } };
     });
   };
 
@@ -248,224 +222,258 @@ export const ToyStore3DApp: React.FC = () => {
 
   const cartItemCount = Object.values(cart).reduce((sum, item) => sum + item.quantity, 0);
 
-  // Aisle sector name based on walking progress
-  const getSectorLabel = () => {
-    if (walkProgress < 0.15) return '🚪 স্টোর প্রবেশদ্বার (Entrance)';
-    if (walkProgress < 0.45) return '🧩 শিক্ষণীয় কিউব ও মোটর স্কিল কর্নার';
-    if (walkProgress < 0.75) return '🎨 ক্রিয়েটিভ ও বোর্ড গেমস জোন';
-    return '💳 ক্যাশ কাউন্টার ও উপহার জোন';
+  const handleFocusZone = (zoneId: number) => {
+    setSelectedItem(null);
+    setFocusedZone(zoneId);
+  };
+
+  const handleSelectItem = (item: PlayzoneProduct) => {
+    setFocusedZone(item.zoneId);
+    setSelectedItem(item);
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#FAF7F1] flex flex-col font-sans select-none">
+    <div className="toy-world-neo relative w-screen h-screen overflow-hidden bg-[#efe9df] text-[#241f3d] select-none">
       {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#24221F] text-white px-5 py-2.5 rounded-full shadow-2xl flex items-center gap-2.5 text-xs font-bold animate-in fade-in slide-in-from-top-2 border border-white/20">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMsg}</span>
-        </div>
-      )}
-
-      {/* ================= Top Branded Navigation Bar ================= */}
-      <header className="absolute top-0 inset-x-0 z-30 h-16 sm:h-20 bg-gradient-to-b from-[#24221F]/90 via-[#24221F]/60 to-transparent px-4 sm:px-8 flex items-center justify-between text-white pointer-events-auto">
-        {/* Brand & 2D link */}
-        <div className="flex items-center gap-3">
-          <a
-            href="/growkins-toy-world"
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-white/20 hover:bg-white/30 backdrop-blur-md flex items-center justify-center text-white transition-all shadow cursor-pointer"
-            title="সাধারণ ভিউতে ফিরে যান"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </a>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-              <h1 className="text-base sm:text-xl font-black tracking-wide text-white drop-shadow">
-                GrowKins 3D Toy World
-              </h1>
-            </div>
-            <span className="text-[10px] sm:text-xs text-amber-200 font-semibold hidden sm:inline-block">
-              {getSectorLabel()}
-            </span>
-          </div>
-        </div>
-
-        {/* Audio Ambiance, Family Toggle & Cart Actions */}
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Family Toggle */}
-          <button
-            type="button"
-            onClick={() => setShowFamily(!showFamily)}
-            className={`px-3 py-2 rounded-2xl backdrop-blur-md text-xs font-black flex items-center gap-1.5 transition-all shadow cursor-pointer border ${
-              showFamily
-                ? 'bg-emerald-600/80 text-white border-emerald-400'
-                : 'bg-white/20 hover:bg-white/30 text-white border-white/20'
-            }`}
-            title="মা ও সোনামনিদের উপস্থিতি চালু/বন্ধ করুন"
-          >
-            <Users className="w-4 h-4" />
-            <span className="hidden md:inline">{showFamily ? 'পরিবার অন' : 'পরিবার লুকানো'}</span>
-          </button>
-
-          {/* Audio toggle button */}
-          <button
-            type="button"
-            onClick={toggleSound}
-            className={`px-3 py-2 rounded-2xl backdrop-blur-md text-xs font-black flex items-center gap-1.5 transition-all shadow cursor-pointer border ${
-              soundEnabled
-                ? 'bg-amber-500/80 text-white border-amber-300'
-                : 'bg-white/20 hover:bg-white/30 text-white border-white/20'
-            }`}
-            title="মৃদু মিউজিক চালু/বন্ধ করুন"
-          >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            <span className="hidden md:inline">{soundEnabled ? 'সাউন্ড অন' : 'মিউজিক'}</span>
-          </button>
-
-          {/* Cart Button */}
-          <button
-            type="button"
-            onClick={() => setIsCartOpen(true)}
-            className="relative px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-2xl bg-gradient-to-r from-[#E76F51] to-[#F4A261] text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-xl hover:scale-105 active:scale-95 transition-all cursor-pointer"
-          >
-            <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5" />
-            <span>বাস্কেট</span>
-            {cartItemCount > 0 && (
-              <span className="w-5 h-5 rounded-full bg-white text-[#E76F51] text-xs font-black flex items-center justify-center shadow">
-                {cartItemCount}
-              </span>
-            )}
-          </button>
-        </div>
-      </header>
-
-      {/* Floating Hover Product Card (Sleek, Clean, No giant 3D billboards!) */}
       <AnimatePresence>
-        {hoveredProduct && (
+        {toastMsg && (
           <motion.div
-            initial={{ opacity: 0, y: -10, scale: 0.95 }}
+            initial={{ opacity: 0, y: -16, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            transition={{ duration: 0.2 }}
-            className="absolute top-20 sm:top-24 left-1/2 -translate-x-1/2 z-40 bg-white/95 backdrop-blur-md px-4 py-3 rounded-2xl shadow-2xl border-2 border-[#E76F51] flex items-center gap-3.5 max-w-[92vw] sm:max-w-md pointer-events-auto cursor-pointer hover:scale-105 transition-all"
-            onClick={() => setSelectedProductForModal({ product: hoveredProduct, initialTab: 'gallery' })}
+            exit={{ opacity: 0, y: -16, scale: 0.95 }}
+            className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-[#241f3d]/95 backdrop-blur-md text-white px-5 py-2.5 rounded-full shadow-xl border border-white/15 flex items-center gap-2 text-xs sm:text-sm font-semibold max-w-[calc(100vw-2rem)]"
           >
-            <img
-              src={hoveredProduct.featuredImage || hoveredProduct.images?.main || (Array.isArray(hoveredProduct.images) ? hoveredProduct.images[0]?.url : '/items/busy-cube.jfif')}
-              alt={hoveredProduct.name}
-              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover bg-amber-50 shrink-0 border border-amber-200"
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-black bg-[#2D6A4F] text-white px-2 py-0.5 rounded-full uppercase">
-                  {getBengaliProductDetails(hoveredProduct).ageBadge || '১–৫ বছর'}
-                </span>
-                <span className="text-[10px] sm:text-[11px] font-bold text-gray-500">
-                  ক্লিক করে ৩ডি বিবরণ ও ভিডিও ডেমো দেখুন 👉
-                </span>
-              </div>
-              <h4 className="text-xs sm:text-sm font-black text-[#24221F] truncate mt-0.5">
-                {getBengaliProductDetails(hoveredProduct).bName || hoveredProduct.name}
-              </h4>
-              <div className="text-xs font-black text-[#E76F51] mt-0.5">
-                ৳{hoveredProduct.price || 750}
-              </div>
-            </div>
+            <CheckCircle2 className="w-4 h-4 text-[#e3b149] shrink-0" />
+            <span className="truncate">{toastMsg}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* ================= 3D Canvas Viewport ================= */}
-      <div className="relative flex-1 w-full h-full">
+      {/* Fullscreen Photorealistic 3D Showroom Canvas */}
+      <div className="absolute inset-0 w-full h-full">
         {loading ? (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#FAF7F1] text-center p-6 space-y-4">
-            <RefreshCw className="w-12 h-12 text-[#E76F51] animate-spin" />
-            <h3 className="text-xl font-black text-gray-800">
-              ৩ডি খেলনা স্টোর সাজানো হচ্ছে...
+          <div className="w-full h-full flex flex-col items-center justify-center bg-[#efe9df] text-center p-6 space-y-4">
+            <div className="w-16 h-16 rounded-2xl bg-white/90 shadow-lg border border-[#241f3d]/10 flex items-center justify-center">
+              <RefreshCw className="w-7 h-7 text-[#d45a33] animate-spin" />
+            </div>
+            <h3 className="toy-world-display text-2xl font-bold text-[#241f3d]">
+              GrowKins শোরুম সাজানো হচ্ছে...
             </h3>
-            <p className="text-xs text-gray-500 max-w-sm">
-              Google Sheets থেকে আপনার নির্বাচিত খেলনাগুলো ৩ডি সেলফে লোড করা হচ্ছে।
+            <p className="text-sm font-medium text-[#6b6257] max-w-sm">
+              Google Sheets থেকে আপনার নির্বাচিত খেলনাগুলো ডিসপ্লে স্ট্যান্ডে বসানো হচ্ছে।
             </p>
           </div>
         ) : (
-          <>
-            <Store3DCanvas
-              products={products}
-              walkProgress={walkProgress}
-              onWalkProgressChange={handleWalkChange}
-              onSelectProduct={(prod) => {
-                setSelectedProductForModal({ product: prod, initialTab: 'gallery' });
-              }}
-              onHoverProductChange={(prod) => setHoveredProduct(prod)}
-            />
-
-            {/* Mother, Daughter, and Son Walking Overlay */}
-            {showFamily && (
-              <FamilyWalkthroughOverlay
-                walkProgress={walkProgress}
-                isWalking={isWalking}
-              />
-            )}
-          </>
+          <Store3DCanvas
+            items={playzoneItems}
+            focusedZone={focusedZone}
+            selectedIndex={selectedItem ? selectedItem.index : -1}
+            onSelectItem={handleSelectItem}
+            onDeselect={() => setSelectedItem(null)}
+          />
         )}
       </div>
 
-      {/* ================= On-Screen Walking Navigation Controls (Mobile & Desktop) ================= */}
-      <div className="absolute left-3 sm:left-8 bottom-3 sm:bottom-6 z-30 flex items-center gap-2 pointer-events-auto">
-        <button
-          type="button"
-          onClick={stepForward}
-          className="h-10 sm:h-12 px-3 sm:px-4 rounded-2xl bg-white/95 hover:bg-white text-[#24221F] shadow-xl border border-[#E76F51]/40 flex items-center gap-1.5 font-black text-xs sm:text-sm transition-all active:scale-95 cursor-pointer"
-          title="সামনে এগিয়ে যান"
-        >
-          <ChevronUp className="w-4 h-4 sm:w-5 sm:h-5 text-[#E76F51]" />
-          <span>সামনে</span>
-        </button>
+      {/* Top Showroom Header (Refined boutique glass aesthetic) */}
+      <header className="fixed top-0 inset-x-0 z-30 flex items-center justify-between gap-3 px-4 pt-3.5 sm:px-6 sm:pt-4 pointer-events-none">
+        {/* Left Title Plaque + Back link */}
+        <div className="flex items-center gap-2.5 pointer-events-auto">
+          <a
+            href="/growkins-toy-world"
+            className="w-11 h-11 rounded-2xl bg-white/88 hover:bg-white backdrop-blur-md border border-[#241f3d]/12 shadow-md flex items-center justify-center text-[#241f3d] transition-all shrink-0"
+            title="ল্যান্ডিং পেজে ফিরে যান"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </a>
 
-        <button
-          type="button"
-          onClick={stepBackward}
-          className="h-10 sm:h-12 px-3 sm:px-4 rounded-2xl bg-white/95 hover:bg-white text-[#24221F] shadow-xl border border-[#E8E0D2] flex items-center gap-1.5 font-black text-xs sm:text-sm transition-all active:scale-95 cursor-pointer"
-          title="পেছনে আসুন"
-        >
-          <ChevronDown className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600" />
-          <span>পেছনে</span>
-        </button>
-
-        {/* Auto Tour Toggle */}
-        <button
-          type="button"
-          onClick={() => {
-            const next = !isAutoWalking;
-            setIsAutoWalking(next);
-            showToast(next ? '▶️ অটো ট্যুর চালু হয়েছে' : '⏸️ অটো ট্যুর বন্ধ হয়েছে');
-          }}
-          className={`h-10 sm:h-12 px-3 sm:px-4 rounded-2xl shadow-xl flex items-center gap-1.5 font-black text-xs sm:text-sm transition-all active:scale-95 cursor-pointer ${
-            isAutoWalking
-              ? 'bg-[#E76F51] text-white border-2 border-white animate-pulse'
-              : 'bg-white/95 hover:bg-white text-[#2D6A4F] border border-[#2D6A4F]/40'
-          }`}
-          title="স্বয়ংক্রিয়ভাবে পুরো স্টোরে হেঁটে বেড়ান"
-        >
-          {isAutoWalking ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4 fill-current" />}
-          <span>{isAutoWalking ? 'পজ' : 'অটো ট্যুর'}</span>
-        </button>
-      </div>
-
-      {/* Floating Walkthrough Progress & Instructions Bar */}
-      <div className="absolute right-3 sm:right-8 bottom-3 sm:bottom-6 z-30 flex items-center gap-2.5 bg-white/95 backdrop-blur-md px-3.5 py-2 sm:py-2.5 rounded-2xl shadow-xl border border-[#E8E0D2] text-[11px] sm:text-xs font-bold text-gray-700 pointer-events-auto">
-        <Compass className="w-4 h-4 text-[#E76F51] animate-spin hidden sm:inline-block" style={{ animationDuration: '6s' }} />
-        <span className="hidden md:inline">সোয়াইপ বা বোতামে হাঁটুন | যেকোনো খেলনায় ক্লিকে দেখুন</span>
-        <span className="md:hidden">প্রগ্রেস</span>
-        <div className="w-16 sm:w-24 h-2 bg-gray-200 rounded-full overflow-hidden">
-          <div
-            className="h-full bg-gradient-to-r from-[#E76F51] to-[#2D6A4F] transition-all duration-300"
-            style={{ width: `${Math.round(walkProgress * 100)}%` }}
-          />
+          <div className="bg-white/88 backdrop-blur-md border border-[#241f3d]/12 rounded-2xl shadow-md px-4 sm:px-5 py-1.5 leading-tight">
+            <b className="toy-world-display block text-base sm:text-lg font-extrabold text-[#241f3d] tracking-tight">
+              GrowKins Playzone
+            </b>
+            <small className="text-[11px] font-medium text-[#6b6257] block">
+              খেলতে খেলতে বেছে নিন • ৩ডি শোরুম
+            </small>
+          </div>
         </div>
+
+        {/* Right Controls: Sound Toggle + Basket Button */}
+        <div className="flex items-center gap-2.5 pointer-events-auto">
+          <button
+            type="button"
+            onClick={toggleSound}
+            className={`w-11 h-11 rounded-2xl backdrop-blur-md border shadow-md flex items-center justify-center transition-all cursor-pointer shrink-0 ${
+              soundEnabled
+                ? 'bg-[#e3b149] border-[#c89631] text-[#241f3d]'
+                : 'bg-white/88 hover:bg-white border-[#241f3d]/12 text-[#241f3d]'
+            }`}
+            title={soundEnabled ? 'মিউজিক বন্ধ করুন' : 'মিউজিক চালু করুন'}
+          >
+            {soundEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCartOpen(true)}
+            className="toy-world-display inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-2xl bg-[#d45a33] hover:bg-[#be4a26] text-white text-sm sm:text-[15px] font-bold shadow-lg transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>বাস্কেট ({cartItemCount})</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Bottom Zone Navigation Pills */}
+      <nav
+        aria-label="জোন"
+        className="fixed left-4 right-4 lg:right-auto bottom-4 z-30 flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 max-w-[calc(100%-32px)]"
+      >
+        <button
+          type="button"
+          onClick={() => handleFocusZone(-1)}
+          className={`whitespace-nowrap shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-bold backdrop-blur-md border shadow-md transition-all cursor-pointer ${
+            focusedZone === -1
+              ? 'bg-[#241f3d] text-white border-[#241f3d]'
+              : 'bg-white/88 hover:bg-white text-[#241f3d] border-[#241f3d]/12'
+          }`}
+        >
+          পুরো প্লেজোন
+        </button>
+
+        {PLAYZONES.map((z) => {
+          const isActive = focusedZone === z.id;
+          return (
+            <button
+              key={z.id}
+              type="button"
+              onClick={() => handleFocusZone(z.id)}
+              className={`whitespace-nowrap shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-bold backdrop-blur-md border shadow-md transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-[#241f3d] text-white border-[#241f3d]'
+                  : 'bg-white/88 hover:bg-white text-[#241f3d] border-[#241f3d]/12'
+              }`}
+            >
+              {z.name}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Subtle Bottom-Right Camera Hint */}
+      <div className="hidden xl:block fixed right-5 bottom-5 z-20 max-w-[380px] bg-white/85 backdrop-blur-md border border-[#241f3d]/12 rounded-full px-4 py-2 text-xs font-semibold text-[#4b433b] shadow-md pointer-events-none">
+        ঘুরিয়ে দেখতে টানুন, জুম করতে স্ক্রল করুন। যেকোনো ডিসপ্লে ফ্রেমে ক্লিক করুন।
       </div>
 
-      {/* ================= Product Inspection Modal ================= */}
+      {/* Selected Product Boutique Card */}
+      <AnimatePresence>
+        {selectedItem && (
+          <motion.aside
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
+            aria-live="polite"
+            className="fixed right-4 bottom-20 sm:bottom-[76px] z-40 w-[min(344px,calc(100%-32px))] bg-white/95 backdrop-blur-xl border border-[#241f3d]/12 rounded-3xl shadow-2xl p-4 sm:p-5"
+          >
+            <img
+              src={selectedItem.image}
+              alt={selectedItem.name}
+              className="w-full h-36 sm:h-44 object-cover rounded-2xl border border-[#e8e0d2] bg-[#f7f3eb] mb-3 cursor-pointer"
+              onClick={() =>
+                setSelectedProductForModal({ product: selectedItem.product, initialTab: 'gallery' })
+              }
+            />
+            <h2 className="toy-world-display font-bold text-lg sm:text-xl leading-snug text-[#241f3d] mb-1.5 line-clamp-2">
+              {selectedItem.name}
+            </h2>
+            <div className="flex flex-wrap gap-1.5 mb-2">
+              {selectedItem.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold bg-[#f4efe6] text-[#594f43] border border-[#e6dfd2]"
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+            <div className="toy-world-display font-extrabold text-2xl sm:text-3xl text-[#d45a33] my-2">
+              ৳{selectedItem.price}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleAddToCart(selectedItem.product, 1)}
+                className="flex-1 px-4 py-2 rounded-full bg-[#d45a33] hover:bg-[#be4a26] text-white text-xs sm:text-sm font-bold shadow-md transition-all cursor-pointer"
+              >
+                ঝুড়িতে যোগ করুন
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedProductForModal({ product: selectedItem.product, initialTab: 'video' })
+                }
+                className="px-3.5 py-2 rounded-full bg-[#f4efe6] hover:bg-[#e9e1d2] text-[#241f3d] inline-flex items-center gap-1 text-xs font-bold border border-[#dfd7c8] transition-colors cursor-pointer"
+                title="ভিডিও ও বিস্তারিত দেখুন"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                <span>ভিডিও</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedItem(null)}
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-gray-100 text-[#4b433b] text-xs font-bold border border-gray-200 transition-colors cursor-pointer"
+              >
+                বন্ধ
+              </button>
+            </div>
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      {/* Showroom Entry Splash Overlay */}
+      <AnimatePresence>
+        {showIntro && !loading && (
+          <motion.div
+            initial={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.45 }}
+            className="fixed inset-0 z-50 flex items-center justify-center text-center p-6 bg-[#f2ece2]/55 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.94, y: 14 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: -12 }}
+              transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+              className="space-y-4 max-w-xl bg-white/75 backdrop-blur-xl px-8 py-10 sm:px-12 sm:py-12 rounded-[32px] border border-white/80 shadow-2xl"
+            >
+              <span className="inline-block px-3.5 py-1 rounded-full bg-[#241f3d]/8 text-[#594f43] text-xs font-bold tracking-wider uppercase">
+                Montessori Boutique Showroom
+              </span>
+              <h1 className="toy-world-display font-extrabold text-[clamp(38px,7vw,68px)] leading-[1.06] text-[#241f3d]">
+                GrowKins
+                <br />
+                <span className="text-[#d45a33]">Playzone</span>
+              </h1>
+              <p className="text-sm sm:text-lg font-medium text-[#594f43]">
+                ঘুরে ঘুরে দেখুন, ডিসপ্লে ফ্রেমে ক্লিক করে পছন্দের খেলনা বেছে নিন।
+              </p>
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowIntro(false);
+                    setFocusedZone(-1);
+                  }}
+                  className="toy-world-display text-lg sm:text-xl font-bold bg-[#d45a33] hover:bg-[#be4a26] text-white rounded-full px-9 py-3 shadow-xl transition-all hover:scale-[1.03] active:scale-[0.98] cursor-pointer"
+                >
+                  শোরুমে প্রবেশ করুন
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Product Detail & Video Modal */}
       {selectedProductForModal && (
         <ToyProductDetailModal
           product={selectedProductForModal.product}
@@ -481,7 +489,7 @@ export const ToyStore3DApp: React.FC = () => {
         />
       )}
 
-      {/* ================= Fast Cash On Delivery Checkout Drawer ================= */}
+      {/* Fast Cash On Delivery Checkout Drawer */}
       <StoreCheckoutDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
@@ -491,17 +499,18 @@ export const ToyStore3DApp: React.FC = () => {
         onOrderSuccess={(orderData) => {
           setIsCartOpen(false);
           setCart({});
+          setSelectedItem(null);
           setConfirmedOrder(orderData);
         }}
       />
 
-      {/* ================= Exit Walkout Animation & Order Receipt ================= */}
+      {/* Exit Walkout Animation & Order Receipt */}
       {confirmedOrder && (
         <ExitWalkoutAnimation
           confirmedOrder={confirmedOrder}
           onRestart={() => {
             setConfirmedOrder(null);
-            setWalkProgress(0.05);
+            setFocusedZone(-1);
           }}
         />
       )}

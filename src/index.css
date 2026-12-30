@@ -160,3 +160,51 @@ SCOPED THEME ARCHITECTURE: PLAYROOM VS FASHION
   animation: hotspotPulse 2.4s infinite cubic-bezier(0.45, 0, 0.55, 1);
 }
 
+/* 
+==================================================
+SCOPED THEME: GROWKINS TOY WORLD REDESIGN
+================================================== 
+*/
+.toy-world-neo {
+  font-family: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, sans-serif;
+  color: #221B4D;
+}
+
+.toy-world-display {
+  font-family: 'Baloo Da 2', 'Hind Siliguri', 'Plus Jakarta Sans', sans-serif;
+}
+
+@keyframes toyShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.toy-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.toy-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  animation: toyShimmer 1.45s ease-in-out infinite;
+}
+
+.neo-btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease;
+}
+
+.neo-btn:hover:not(:disabled) {
+  transform: translate(-1.5px, -1.5px);
+}
+
+.neo-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+}
+

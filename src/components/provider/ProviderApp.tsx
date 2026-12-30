@@ -19,6 +19,12 @@ import { PrintableTemplateModal } from './PrintableTemplateModal';
 import { AddCustomerModal } from './AddCustomerModal';
 import { CustomerMessageModal } from './CustomerMessageModal';
 import { EditCustomerModal } from './EditCustomerModal';
+import { TestimonialsTab } from './TestimonialsTab';
+import {
+  type ToyTestimonial,
+  fetchTestimonialsFromSheets,
+  readCachedTestimonials,
+} from '../toy-world/testimonialsHelper';
 
 export const normalizeBdPhone = (phoneStr: string): string => {
   const digits = (phoneStr || '').replace(/[^0-9]/g, '');
@@ -28,7 +34,7 @@ export const normalizeBdPhone = (phoneStr: string): string => {
   return digits;
 };
 
-type ProviderTab = 'orders' | 'products' | 'customers' | 'new-product' | 'media' | 'delivery';
+type ProviderTab = 'orders' | 'products' | 'customers' | 'testimonials' | 'new-product' | 'media' | 'delivery';
 
 export const ProviderApp: React.FC = () => {
   // Authentication State
@@ -171,6 +177,26 @@ export const ProviderApp: React.FC = () => {
   // Delivery Settings State
   const [insideDhakaFee, setInsideDhakaFee] = useState<number>(70);
   const [outsideDhakaFee, setOutsideDhakaFee] = useState<number>(130);
+
+  // Testimonials State (Google Sheets Synced)
+  const [testimonials, setTestimonials] = useState<ToyTestimonial[]>(() => readCachedTestimonials());
+  const [loadingTestimonials, setLoadingTestimonials] = useState<boolean>(false);
+
+  const loadTestimonials = async () => {
+    setLoadingTestimonials(true);
+    try {
+      const items = await fetchTestimonialsFromSheets();
+      setTestimonials(items);
+    } finally {
+      setLoadingTestimonials(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadTestimonials();
+    }
+  }, [isAuthenticated]);
 
   // Quick Notification Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -1178,6 +1204,22 @@ export const ProviderApp: React.FC = () => {
             </button>
 
             <button
+              onClick={() => { setActiveTab('testimonials'); setSidebarOpen(false); }}
+              className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition-all cursor-pointer ${activeTab === 'testimonials'
+                ? 'bg-[#E76F51] text-white shadow-md'
+                : 'text-gray-300 hover:bg-white/10 hover:text-white'
+                }`}
+            >
+              <div className="flex items-center gap-3">
+                <Star className="w-4 h-4" />
+                <span>রিভিউ / টেস্টিমোনিয়াল</span>
+              </div>
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white/10 text-amber-300">
+                {testimonials.filter(t => t.isActive).length}/{testimonials.length}
+              </span>
+            </button>
+
+            <button
               onClick={() => { setMediaPickerOpen(true); setSidebarOpen(false); }}
               className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold text-gray-300 hover:bg-white/10 hover:text-white transition-all cursor-pointer"
             >
@@ -1232,6 +1274,7 @@ export const ProviderApp: React.FC = () => {
               {activeTab === 'orders' && '📦 অর্ডার ম্যানেজমেন্ট ও ডেলিভারি লোকেশন'}
               {activeTab === 'customers' && '👥 কাস্টমার লিস্ট ও অর্ডার ইতিহাস (CRM)'}
               {activeTab === 'products' && '🧸 টয় ওয়ার্ল্ড প্রোডাক্ট ক্যাটালগ'}
+              {activeTab === 'testimonials' && '⭐ রিভিউ ও টেস্টিমোনিয়াল (Google Sheets)'}
               {activeTab === 'new-product' && (editingProductId ? '✏️ খেলনা সম্পাদনা' : '➕ নতুন খেলনা প্রোডাক্ট তৈরি')}
               {activeTab === 'delivery' && '⚙️ ডেলিভারি চার্জ সেটিংস'}
             </span>
@@ -1364,7 +1407,7 @@ export const ProviderApp: React.FC = () => {
                   className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-[#E76F51] hover:from-emerald-700 hover:to-[#D45A3D] text-white font-black text-xs shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center justify-center gap-2 shrink-0"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>+ নতুন অর্ডার তৈরি করুন</span>
+                  <span> নতুন অর্ডার তৈরি করুন</span>
                 </button>
               </div>
             </div>
@@ -2760,6 +2803,17 @@ export const ProviderApp: React.FC = () => {
               </div>
             </form>
           </div>
+        )}
+
+        {/* Tab: Testimonials / Parent Reviews Management */}
+        {activeTab === 'testimonials' && (
+          <TestimonialsTab
+            testimonials={testimonials}
+            loading={loadingTestimonials}
+            onChange={setTestimonials}
+            onRefresh={loadTestimonials}
+            showToast={showToast}
+          />
         )}
 
         {/* Tab 4: Delivery Settings */}
